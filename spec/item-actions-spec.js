@@ -250,20 +250,24 @@ describe("recent-list item actions", () => {
     it("coalesces the history event and preserves the filtered position and scroll", async () => {
       const item = model.getSelectedItem();
       const next = model.getFilteredItems()[2];
-      spyOn(model, "getScrollTop").and.returnValue(137);
+      let scrollTop = 100;
+      spyOn(model, "getScrollTop").and.callFake(() => scrollTop);
       spyOn(model, "setScrollTop").and.callThrough();
       spyOn(model, "setItems").and.callThrough();
+      spyOn(model, "selectIndex").and.callThrough();
       spyOn(model, "reload").and.callThrough();
 
       const removal = list.deleteSelected(item);
       expect(model.getSelectedItem()).toBe(item);
       expect(model.setItems).not.toHaveBeenCalled();
+      scrollTop = 137;
       completeRemoval();
       await removal;
 
       expect(lumine.history.removeProject).toHaveBeenCalledOnceWith(item.originalPaths);
       expect(model.reload).not.toHaveBeenCalled();
       expect(model.setItems).toHaveBeenCalledTimes(1);
+      expect(model.selectIndex).not.toHaveBeenCalled();
       expect(model.getQuery()).toBe("kept");
       expect(model.getSelectedIndex()).toBe(1);
       expect(model.getSelectedItem().originalPaths).toEqual(next.originalPaths);
@@ -282,6 +286,18 @@ describe("recent-list item actions", () => {
 
       expect(model.getSelectedItem().originalPaths).toEqual(previous.originalPaths);
       expect(model.getSelectedIndex()).toBe(model.getFilteredItems().length - 1);
+    });
+
+    it("keeps the selected project when deleting a different filtered row", async () => {
+      const selectedId = model.getSelectedItemId();
+      const item = model.getFilteredItems()[0];
+
+      const removal = list.deleteSelected(item);
+      completeRemoval();
+      await removal;
+
+      expect(model.getSelectedItemId()).toBe(selectedId);
+      expect(model.getSelectedIndex()).toBe(0);
     });
 
     it("finishes the history removal after the package is deactivated", async () => {
