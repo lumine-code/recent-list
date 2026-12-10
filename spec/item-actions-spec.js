@@ -379,6 +379,88 @@ describe("recent-list item actions", () => {
       expect(model.setScrollTop).not.toHaveBeenCalled();
     });
 
+    it("refreshes a reopened picker without applying the old removal's position", async () => {
+      const item = model.getSelectedItem();
+      const oldSession = model.getActionContext().sessionId;
+      const oldSelection = model.getSelectedItemId();
+      const removal = list.deleteSelected(item);
+      const finish = () => {
+        const complete = completeRemoval;
+        completeRemoval = null;
+        complete?.();
+      };
+      try {
+        list.selectListHost.hide();
+        await list.selectListHost.show();
+        await model.setQuery("kept");
+        await model.selectIndex(1);
+        expect(model.getActionContext().sessionId).not.toBe(oldSession);
+        expect(model.getSelectedItemId()).toBe(oldSelection);
+        const setItems = spyOn(model, "setItems").and.callThrough();
+        const scroll = spyOn(model, "setScrollTop").and.callThrough();
+
+        finish();
+        await removal;
+
+        expect(setItems).toHaveBeenCalledTimes(1);
+        expect(setItems.calls.mostRecent().args[1]).toBeUndefined();
+        expect(model.getFilteredItems().map((entry) => list.projectId(entry))).not.toContain(
+          oldSelection,
+        );
+        expect(model.getQuery()).toBe("kept");
+        expect(scroll).not.toHaveBeenCalled();
+      } finally {
+        finish();
+        await Promise.allSettled([removal]);
+      }
+    });
+
+    it("does not restore old scroll after reopening during a removal's render", async () => {
+      const item = model.getSelectedItem();
+      const oldSession = model.getActionContext().sessionId;
+      const setItems = model.setItems.bind(model);
+      const rendered = Promise.withResolvers();
+      const finishRender = Promise.withResolvers();
+      spyOn(model, "setItems").and.callFake((items, options) => {
+        const updating = setItems(items, options);
+        if (options?.selection?.mode !== "preserve-position") return updating;
+        rendered.resolve(updating);
+        return Promise.all([updating, finishRender.promise]);
+      });
+      spyOn(model, "getScrollTop").and.returnValue(137);
+      const removal = list.deleteSelected(item);
+      completeRemoval();
+      try {
+        await Promise.race([
+          rendered.promise,
+          removal.then(() => {
+            throw new Error("History removal did not enter the delayed render.");
+          }),
+        ]);
+        const intendedId = model.getSelectedItemId();
+        list.selectListHost.hide();
+        await list.selectListHost.show();
+        await model.setQuery("kept");
+        const sameRow = model
+          .getFilteredItems()
+          .find((entry) => list.projectId(entry) === intendedId);
+        if (!sameRow) throw new Error("The reopened picker does not contain the intended row.");
+        await model.selectItem(sameRow);
+        expect(model.getActionContext().sessionId).not.toBe(oldSession);
+        expect(model.getSelectedItemId()).toBe(intendedId);
+        const scroll = spyOn(model, "setScrollTop").and.callThrough();
+
+        finishRender.resolve();
+        await removal;
+
+        expect(model.getSelectedItemId()).toBe(intendedId);
+        expect(scroll).not.toHaveBeenCalled();
+      } finally {
+        finishRender.resolve();
+        await Promise.allSettled([removal]);
+      }
+    });
+
     it("keeps a user's selection and scroll while the refreshed rows render", async () => {
       const item = model.getSelectedItem();
       const setItems = model.setItems.bind(model);
