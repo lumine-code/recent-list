@@ -185,26 +185,25 @@ describe("recent-list item actions", () => {
       expect(list.selectListHost.isVisible()).toBeTrue();
     });
 
-    it("dispatches alt-enter to Launcher from the picker's mini editor", async () => {
+    it("awaits the chooser and keeps the recent list visible when it cancels", async () => {
       await showProject();
-      const choose = jasmine.createSpy("choose opener");
-      const command = lumine.commands.add("lumine-workspace", "launcher:open", choose);
-      const event = new KeyboardEvent("keydown", {
-        key: "Enter",
-        code: "Enter",
-        altKey: true,
-        bubbles: true,
-        cancelable: true,
-      });
-      Object.defineProperty(event, "target", {
-        value: list.selectList.getQueryEditor().getElement(),
-      });
-
-      lumine.keymaps.handleKeyboardEvent(event);
-
-      await conditionPromise(() => choose.calls.count() === 1);
-      command.dispose();
-      expect(choose.calls.mostRecent().args[0].detail.project.paths).toEqual([__dirname]);
+      let finish;
+      const chooser = new Promise((resolve) => (finish = resolve));
+      const choose = jasmine.createSpy("choose opener").and.returnValue(chooser);
+      const lease = lumine.packages.serviceHub.provide("launcher", "1.0.0", { open: choose });
+      try {
+        const opening = list.selectList.runAction("recent-list:open");
+        await conditionPromise(() => choose.calls.count() === 1);
+        expect(list.selectList.isActionPending("recent-list:open")).toBeTrue();
+        finish();
+        const result = await opening;
+        expect(result.status).toBe("success");
+        expect(result.value).toEqual([undefined]);
+        expect(list.selectListHost.isVisible()).toBeTrue();
+      } finally {
+        finish();
+        lease.dispose();
+      }
       expect(lumine.project.setState).not.toHaveBeenCalled();
       expect(lumine.application.openWindow).not.toHaveBeenCalled();
     });

@@ -58,6 +58,7 @@ Resize the results panel by adding CSS to your `styles.css`:
 
 - [`recent-list`](docs/recent-list.md): provided to let other packages offer an action that opens the list.
 - `background-tips.provider`: provided to show a tip about reopening recent projects.
+- `launcher`: consumed to choose how and where to open a recent project with all its folders.
 - `open-external`: consumed to open folders externally and show them in the file manager.
 
 ## Contributing

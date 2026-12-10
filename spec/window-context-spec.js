@@ -1,3 +1,5 @@
+const path = require("node:path");
+
 describe("window-local recent-list dialogs", () => {
   beforeEach(async () => {
     jasmine.useRealClock();
@@ -30,5 +32,34 @@ describe("window-local recent-list dialogs", () => {
     await workspace.attachWindow(extra);
     expect(main.windows.has(extra)).toBe(false);
     expect(localHost.getModel().getQuery()).toBe("first");
+  });
+
+  it("requests Launcher with every project folder and the auxiliary window's active pane", async () => {
+    const workspace = lumine.workspace;
+    const paths = [path.dirname(__dirname), __dirname];
+    spyOn(lumine.history, "getProjects").and.returnValue([{ paths }]);
+    const open = jasmine.createSpy("open").and.resolveTo(undefined);
+    const launcher = lumine.packages.serviceHub.provide("launcher", "1.0.0", {
+      open,
+      create: jasmine.createSpy("create"),
+    });
+    try {
+      const extra = await workspace.openEditorWindow({ show: false });
+      const pane = extra.getEditorContainer().getActivePane().splitRight({ activate: false });
+      const editor = workspace.buildTextEditor();
+      pane.activateItem(editor, { activatePane: true });
+      await lumine.commands.dispatch(editor.getElement(), "recent-list:toggle");
+      const main = lumine.packages.getActivePackage("recent-list").mainModule;
+      const host = main.forWindow(extra).ensureSelectList();
+      spyOn(workspace, "getFocusedWindow").and.returnValue(workspace.getMainWindow());
+
+      const result = await host.getModel().runAction("recent-list:open");
+
+      expect(result.status).toBe("success");
+      expect(open).toHaveBeenCalledOnceWith({ pane, project: { paths } });
+      expect(host.isVisible()).toBeTrue();
+    } finally {
+      launcher.dispose();
+    }
   });
 });

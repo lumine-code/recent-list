@@ -94,21 +94,21 @@ describe("recent-list standard opening gestures", () => {
     return result;
   }
 
-  function chooser(listener = jasmine.createSpy("choose")) {
-    leases.add(lumine.commands.add("lumine-workspace", "launcher:open", listener));
-    return listener;
+  function provideLauncher(open = jasmine.createSpy("choose").and.resolveTo()) {
+    const lease = lumine.packages.serviceHub.provide("launcher", "1.0.0", { open });
+    leases.add(lease);
+    return { open, lease };
   }
 
   it("keeps Alt-click choosing an opener and Cmd/Ctrl-click opening the clicked project here", async () => {
-    const choose = chooser();
+    const { open: choose } = provideLauncher();
     const result = await click(items[1], { altKey: true });
     expect(result.status).toBe("success");
     expect(result.command).toBe("recent-list:open");
-    expect(choose).toHaveBeenCalledTimes(1);
-    expect(choose.calls.mostRecent().args[0].detail.project.paths).toEqual([betaPath, extraPath]);
-    expect(choose.calls.mostRecent().args[0].target).toBe(
-      lumine.workspace.getMainWindow().getElement(),
-    );
+    expect(choose).toHaveBeenCalledOnceWith({
+      pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
+      project: { paths: [betaPath, extraPath] },
+    });
     expect(open).not.toHaveBeenCalled();
     expect(lumine.application.openWindow).not.toHaveBeenCalled();
     expect(external.openExternal).not.toHaveBeenCalled();
@@ -127,7 +127,7 @@ describe("recent-list standard opening gestures", () => {
   });
 
   it("opens the selected item chooser through Alt-Enter", async () => {
-    const choose = chooser();
+    const { open: choose } = provideLauncher();
     await model.selectItem(items[1]);
     const finished = nextAction();
     const event = new KeyboardEvent("keydown", {
@@ -141,8 +141,10 @@ describe("recent-list standard opening gestures", () => {
     lumine.keymaps.handleKeyboardEvent(event);
     const result = await finished;
     expect(result.command).toBe("recent-list:open");
-    expect(choose).toHaveBeenCalledTimes(1);
-    expect(choose.calls.mostRecent().args[0].detail.project.paths).toEqual([betaPath, extraPath]);
+    expect(choose).toHaveBeenCalledOnceWith({
+      pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
+      project: { paths: [betaPath, extraPath] },
+    });
     expect(open).not.toHaveBeenCalled();
     expect(lumine.application.openWindow).not.toHaveBeenCalled();
   });
@@ -168,7 +170,9 @@ describe("recent-list standard opening gestures", () => {
   });
 
   it("retains the picker and its native error after chooser failure", async () => {
-    chooser(jasmine.createSpy("failed chooser").and.rejectWith(new Error("Chooser failed")));
+    provideLauncher(
+      jasmine.createSpy("failed chooser").and.rejectWith(new Error("Chooser failed")),
+    );
     const result = await click(items[1], { altKey: true });
     expect(result.status).toBe("error");
     expect(model.getStatus()).toEqual({ type: "error", message: "Chooser failed" });
@@ -177,8 +181,45 @@ describe("recent-list standard opening gestures", () => {
     expect(lumine.application.openWindow).not.toHaveBeenCalled();
   });
 
+  it("uses the last live provider and retires only the disposed edge", async () => {
+    const first = provideLauncher();
+    const second = provideLauncher();
+    await click(items[1], { altKey: true });
+    expect(first.open).not.toHaveBeenCalled();
+    expect(second.open).toHaveBeenCalledTimes(1);
+
+    first.lease.dispose();
+    const third = provideLauncher();
+    await click(items[1], { altKey: true });
+    expect(third.open).toHaveBeenCalledTimes(1);
+    expect(second.open).toHaveBeenCalledTimes(1);
+
+    third.lease.dispose();
+    await click(items[1], { altKey: true });
+    expect(first.open).not.toHaveBeenCalled();
+    expect(second.open).toHaveBeenCalledTimes(2);
+    expect(third.open).toHaveBeenCalledTimes(1);
+
+    second.lease.dispose();
+    const retired = await click(items[1], { altKey: true });
+    expect(retired.status).toBe("error");
+    expect(first.open).not.toHaveBeenCalled();
+  });
+
+  it("keeps the picker open when Launcher is unavailable", async () => {
+    const result = await click(items[1], { altKey: true });
+    expect(result.status).toBe("error");
+    expect(model.getStatus()).toEqual({
+      type: "error",
+      message: "The Launcher package is not available.",
+    });
+    expect(host.isVisible()).toBe(true);
+    expect(lumine.packages.isPackageActive("launcher")).toBe(false);
+    expect(lumine.application.openWindow).not.toHaveBeenCalled();
+  });
+
   it("removes modifier listeners when a filtered row is retired", async () => {
-    const choose = chooser();
+    const { open: choose } = provideLauncher();
     const retired = targetRow(items[1]);
     await model.setQuery("Alpha");
     const event = new MouseEvent("click", {
