@@ -34,6 +34,31 @@ describe("window-local recent-list dialogs", () => {
     expect(localHost.getModel().getQuery()).toBe("first");
   });
 
+  it("prevents path insertion into an editor moved out of the dialog's window", async () => {
+    const workspace = lumine.workspace;
+    const mainWindow = workspace.getMainWindow();
+    const main = lumine.packages.getActivePackage("recent-list").mainModule;
+    const view = main.forWindow(mainWindow);
+    const editor = await workspace.open();
+    const originalPane = workspace.paneForItem(editor);
+    const extra = await workspace.openEditorWindow({ show: false });
+    view.openingEditor = editor;
+    const action = view
+      .projectActions()
+      .find(({ command }) => command === "recent-list:insert-paths");
+    expect(action.enabled()).toBeTrue();
+
+    const destination = extra.getEditorContainer().getActivePane();
+    originalPane.moveItemToPane(editor, destination, 0);
+    expect(workspace.paneForItem(editor)).toBe(destination);
+    const readPaths = spyOn(view, "prepareData").and.callThrough();
+
+    expect(action.enabled()).toBeFalse();
+    expect(view.performAction({ paths: [__dirname] }, "insert-paths")).toBeFalse();
+    expect(readPaths).not.toHaveBeenCalled();
+    expect(editor.getText()).toBe("");
+  });
+
   it("requests Launcher with every project folder and the auxiliary window's active pane", async () => {
     const workspace = lumine.workspace;
     const paths = [path.dirname(__dirname), __dirname];

@@ -129,6 +129,43 @@ describe("recent-list", () => {
   });
 
   describe("filter", () => {
+    it("flattens the paths from a history snapshot only once across query changes", () => {
+      const history = spyOn(lumine.history, "getProjects").and.returnValue([
+        { paths: ["alpha", "beta"] },
+      ]);
+      const rows = view.loadItems();
+      const flatten = spyOn(rows, "flatMap").and.callThrough();
+      const queryRows = rows.slice();
+      const flattenQuery = spyOn(queryRows, "flatMap").and.callThrough();
+
+      expect(view.filter(queryRows, "al")).toEqual(rows);
+      expect(view.filter(queryRows, "beta")).toEqual(rows);
+      expect(flatten).toHaveBeenCalledTimes(1);
+      expect(flattenQuery).not.toHaveBeenCalled();
+
+      history.and.returnValue([{ paths: ["gamma"] }]);
+      const changed = view.loadItems();
+      expect(view.filter(changed.slice(), "beta")).toEqual([]);
+      expect(view.filter(changed.slice(), "gamma")).toEqual(changed);
+    });
+
+    it("calculates highlight graphemes only for the best path in a project", () => {
+      spyOn(lumine.tools.fuzzyMatcher, "setCandidates").and.returnValue({
+        match: () => [
+          { id: 0, score: 1, matchIndexes: [0] },
+          { id: 1, score: 2, matchIndexes: [0] },
+          { id: 2, score: 3, matchIndexes: [0] },
+        ],
+      });
+      const segment = spyOn(Intl.Segmenter.prototype, "segment").and.callThrough();
+      const item = { paths: ["first", "second", "👩‍💻third"] };
+
+      expect(view.filter([item], "query")).toEqual([item]);
+      expect(segment).toHaveBeenCalledOnceWith("👩‍💻third");
+      expect(item.ibest).toBe(2);
+      expect(item.matchIndices).toEqual([0, 1, 2, 3, 4]);
+    });
+
     it("reuses prepared paths and refreshes them after an in-place history change", () => {
       const item = { paths: ["alpha/", "beta/"] };
       const prepare = spyOn(lumine.tools.fuzzyMatcher, "setCandidates").and.callThrough();
