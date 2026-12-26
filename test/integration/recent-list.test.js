@@ -155,19 +155,23 @@ describe("recent-list", () => {
       assert.deepEqual(view.filter(changed.slice(), "gamma"), changed);
     });
 
-    it("calculates highlight graphemes only for the best path in a project", (t) => {
+    it("calculates highlight graphemes only for the best path when a row is rendered", (t) => {
       const setCandidatesResult = {
         match: () => [
           { id: 0, score: 1, matchIndexes: [0] },
           { id: 1, score: 2, matchIndexes: [0] },
           { id: 2, score: 3, matchIndexes: [0] },
+          { id: 3, score: 1, matchIndexes: [0] },
         ],
       };
       t.mock.method(lumine.tools.fuzzyMatcher, "setCandidates", () => setCandidatesResult);
       const segment = t.mock.method(Intl.Segmenter.prototype, "segment");
       const item = { paths: ["first", "second", "👩‍💻third"] };
+      const offscreen = { paths: ["👩‍💻fourth"] };
 
-      assert.deepEqual(view.filter([item], "query"), [item]);
+      assert.deepEqual(view.filter([item, offscreen], "query"), [item, offscreen]);
+      assert.equal(segment.mock.callCount(), 0);
+      renderRow(item);
       assert.deepEqual(globalThis.callArgs(segment), [["👩‍💻third"]]);
       assert.equal(item.ibest, 2);
       assert.deepEqual(item.matchIndices, [0, 1, 2, 3, 4]);

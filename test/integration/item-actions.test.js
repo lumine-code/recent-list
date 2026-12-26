@@ -20,6 +20,9 @@ describe("recent-list item actions", () => {
   });
 
   it("describes its declared actions through the command registry and keymap", async (t) => {
+    // Older editors only expose getProjects.
+    lumine.history.hasProjects = undefined;
+    t.after(() => delete lumine.history.hasProjects);
     list.selectListHost.getPanel();
     const item = {
       paths: [__dirname + path.sep],
@@ -73,13 +76,83 @@ describe("recent-list item actions", () => {
     );
   });
 
-  it("refreshes an open picker as soon as project history changes", (t) => {
-    t.mock.method(list.selectListHost, "isVisible", () => true);
-    const spy = t.mock.method(list.selectList, "reload", () => {});
+  it("checks clear availability against live history without cloning stale projects", async (t) => {
+    t.mock.method(lumine.history, "getProjects", () => [{ paths: [__dirname] }]);
+    await list.selectListHost.show();
+    const available = () =>
+      list.selectList
+        .getAvailableActions()
+        .some(({ command }) => command === "application:clear-project-history");
+    const read = lumine.history.getProjects;
+    read.mock.resetCalls();
+    let hasProjects = false;
+    lumine.history.hasProjects = () => hasProjects;
+    t.after(() => delete lumine.history.hasProjects);
+    assert.equal(list.selectList.getItemCount(), 1);
+    assert.equal(available(), false);
+    hasProjects = true;
+    assert.equal(available(), true);
+    assert.equal(read.mock.callCount(), 0);
+  });
 
+  it("publishes the final change of a burst once and blocks actions on stale rows", async (t) => {
+    let projects = [{ paths: [__dirname] }];
+    t.mock.method(lumine.history, "getProjects", () => projects);
+    const open = t.mock.method(lumine.application, "openWindow", async () => {});
+    await list.selectListHost.show();
+    const model = list.selectList;
+    const reload = t.mock.method(model, "reload");
+    projects = [{ paths: [path.dirname(__dirname)] }];
     lumine.history.didChangeProjects();
+    projects = [];
+    lumine.history.didChangeProjects();
+    const result = await model.runAction("recent-list:open-in-new-window");
+    assert.equal(result.status, "disabled");
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(reload.mock.callCount(), 1);
+    await reload.mock.calls[0].result;
+    assert.equal(model.getItemCount(), 0);
+    assert.equal(model.getSelectedItem(), null);
+    assert.ok(list.selectListHost.isVisible());
+  });
 
-    assert.ok(spy.mock.callCount() > 0);
+  it("lets a reopened picker consume a queued change and cancels pending work on shutdown", async (t) => {
+    let projects = [{ paths: [__dirname] }];
+    t.mock.method(lumine.history, "getProjects", () => projects);
+    const host = list.selectListHost;
+    await host.show();
+    const model = list.selectList;
+    const reload = t.mock.method(model, "reload");
+    projects = [{ paths: [path.dirname(__dirname)] }];
+    lumine.history.didChangeProjects();
+    host.hide();
+    await host.show();
+    assert.deepEqual(model.getSelectedItem().originalPaths, projects[0].paths);
+    lumine.history.didChangeProjects();
+    list.destroy();
+    await Promise.resolve();
+    assert.equal(reload.mock.callCount(), 0);
+  });
+
+  it("applies history changes made while another dialog covers the picker", async (t) => {
+    let projects = [{ paths: [__dirname] }];
+    t.mock.method(lumine.history, "getProjects", () => projects);
+    await list.selectListHost.show();
+    const reload = t.mock.method(list.selectList, "reload");
+    const step = lumine.workspace.addInputDialog({});
+    try {
+      await step.show({ crumb: "Actions" });
+      projects = [];
+      lumine.history.didChangeProjects();
+      assert.equal(reload.mock.callCount(), 0);
+      assert.ok(lumine.workspace.popModal());
+      await Promise.resolve();
+      assert.equal(reload.mock.callCount(), 1);
+      await reload.mock.calls[0].result;
+      assert.equal(list.selectList.getItemCount(), 0);
+    } finally {
+      await step.destroy();
+    }
   });
 
   it("shows the centralized actions picker and runs an action on the model", async (t) => {
