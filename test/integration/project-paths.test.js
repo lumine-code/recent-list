@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -54,11 +53,7 @@ describe("recent-list project paths", () => {
     assert.deepEqual(item.paths, [root]);
     assert.deepEqual(list.prepareData(item), { pathsToOpen: [root], errs: [] });
     assert.equal(await list.performAction(item, "open-in-this-window"), true);
-    assert.ok(
-      lumine.project.setState.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [[root]]),
-      ),
-    );
+    globalThis.assertCalledWith(lumine.project.setState, [root]);
   });
 
   it("normalizes dot segments and repeated roots without duplicating open paths", (testContext) => {
@@ -115,11 +110,7 @@ describe("recent-list project paths", () => {
 
     await list.deleteSelected(item);
 
-    assert.ok(
-      lumine.history.removeProject.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [originalPaths]),
-      ),
-    );
+    globalThis.assertCalledWith(lumine.history.removeProject, originalPaths);
     assert.deepEqual(list.items, []);
   });
 

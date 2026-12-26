@@ -111,7 +111,7 @@ describe("recent-list", () => {
       });
 
       const lines = row.querySelectorAll(".primary-line");
-      assert.ok(lines[0].querySelectorAll(".character-match").length === 0);
+      assert.equal(lines[0].querySelectorAll(".character-match").length, 0);
 
       const matched = lines[1].querySelectorAll(".character-match");
       assert.equal(matched.length, 1);
@@ -125,7 +125,7 @@ describe("recent-list", () => {
         matchIndices: [],
       });
 
-      assert.ok(row.querySelectorAll(".character-match").length === 0);
+      assert.equal(row.querySelectorAll(".character-match").length, 0);
       assert.equal(row.querySelector(".primary-line").textContent, "one" + path.sep);
     });
   });
@@ -168,10 +168,7 @@ describe("recent-list", () => {
       const item = { paths: ["first", "second", "👩‍💻third"] };
 
       assert.deepEqual(view.filter([item], "query"), [item]);
-      assert.deepEqual(
-        segment.mock.calls.map((call) => call.arguments),
-        [["👩‍💻third"]],
-      );
+      assert.deepEqual(globalThis.callArgs(segment), [["👩‍💻third"]]);
       assert.equal(item.ibest, 2);
       assert.deepEqual(item.matchIndices, [0, 1, 2, 3, 4]);
     });
@@ -236,7 +233,7 @@ describe("recent-list", () => {
       const row = renderRow(item);
       const lines = row.querySelectorAll(".primary-line");
       assert.equal(item.ibest, 1);
-      assert.ok(lines[0].querySelectorAll(".character-match").length === 0);
+      assert.equal(lines[0].querySelectorAll(".character-match").length, 0);
       assert.equal(lines[1].querySelector(".character-match").textContent, "café");
     });
 
@@ -255,7 +252,7 @@ describe("recent-list", () => {
 
       assert.equal(item.ibest, -1);
       assert.equal(item.matchIndices, null);
-      assert.ok(model.getElement().querySelectorAll(".character-match").length === 0);
+      assert.equal(model.getElement().querySelectorAll(".character-match").length, 0);
       assert.equal(model.getElement().querySelector(".primary-line").textContent, item.paths[0]);
     });
 

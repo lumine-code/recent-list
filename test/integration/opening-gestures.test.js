@@ -107,17 +107,14 @@ describe("recent-list standard opening gestures", () => {
     const result = await click(items[1], { altKey: true });
     assert.equal(result.status, "success");
     assert.equal(result.command, "recent-list:open");
-    assert.deepEqual(
-      choose.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(choose), [
       [
-        [
-          {
-            pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
-            project: { paths: [betaPath, extraPath] },
-          },
-        ],
+        {
+          pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
+          project: { paths: [betaPath, extraPath] },
+        },
       ],
-    );
+    ]);
     assert.equal(open.mock.callCount(), 0);
     assert.equal(lumine.application.openWindow.mock.callCount(), 0);
     assert.equal(external.openExternal.mock.callCount(), 0);
@@ -127,10 +124,7 @@ describe("recent-list standard opening gestures", () => {
     const current = await click(items[1], primaryClick);
     assert.equal(current.command, "recent-list:open-in-this-window");
     assert.equal(current.status, "success");
-    assert.deepEqual(
-      switching.mock.calls.map((call) => call.arguments),
-      [[[betaPath, extraPath]]],
-    );
+    assert.deepEqual(globalThis.callArgs(switching), [[[betaPath, extraPath]]]);
     assert.equal(choose.mock.callCount(), 1);
     assert.equal(lumine.application.openWindow.mock.callCount(), 0);
     assert.equal(open.mock.callCount(), 0);
@@ -153,17 +147,14 @@ describe("recent-list standard opening gestures", () => {
     lumine.keymaps.handleKeyboardEvent(event);
     const result = await finished;
     assert.equal(result.command, "recent-list:open");
-    assert.deepEqual(
-      choose.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(choose), [
       [
-        [
-          {
-            pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
-            project: { paths: [betaPath, extraPath] },
-          },
-        ],
+        {
+          pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
+          project: { paths: [betaPath, extraPath] },
+        },
       ],
-    );
+    ]);
     assert.equal(open.mock.callCount(), 0);
     assert.equal(lumine.application.openWindow.mock.callCount(), 0);
   });
@@ -172,10 +163,7 @@ describe("recent-list standard opening gestures", () => {
     const result = await click(items[1], { ctrlKey: true, altKey: true });
     assert.equal(result.command, "recent-list:open-external");
     assert.equal(result.status, "success");
-    assert.deepEqual(
-      external.openExternal.mock.calls.map((call) => call.arguments),
-      [[betaPath], [extraPath]],
-    );
+    assert.deepEqual(globalThis.callArgs(external.openExternal), [[betaPath], [extraPath]]);
     assert.equal(external.showInFolder.mock.callCount(), 0);
     assert.equal(open.mock.callCount(), 0);
     assert.equal(lumine.application.openWindow.mock.callCount(), 0);
@@ -185,10 +173,7 @@ describe("recent-list standard opening gestures", () => {
     const result = await click(items[1], { altKey: true, shiftKey: true });
     assert.equal(result.command, "recent-list:show-in-folder");
     assert.equal(result.status, "success");
-    assert.deepEqual(
-      external.showInFolder.mock.calls.map((call) => call.arguments),
-      [[betaPath], [extraPath]],
-    );
+    assert.deepEqual(globalThis.callArgs(external.showInFolder), [[betaPath], [extraPath]]);
     assert.equal(external.openExternal.mock.callCount(), 0);
     assert.equal(open.mock.callCount(), 0);
     assert.equal(lumine.application.openWindow.mock.callCount(), 0);
@@ -296,10 +281,7 @@ describe("recent-list standard opening gestures", () => {
     assert.equal(result.command, "recent-list:open-in-this-window");
     assert.equal(result.status, "success");
     assert.deepEqual(result.value, [false]);
-    assert.deepEqual(
-      switching.mock.calls.map((call) => call.arguments),
-      [[[betaPath, extraPath]]],
-    );
+    assert.deepEqual(globalThis.callArgs(switching), [[[betaPath, extraPath]]]);
     assert.equal(lumine.application.openWindow.mock.callCount(), 0);
     assert.equal(open.mock.callCount(), 0);
   });

@@ -85,10 +85,7 @@ describe("window-local recent-list dialogs", () => {
       const result = await host.getModel().runAction("recent-list:open");
 
       assert.equal(result.status, "success");
-      assert.deepEqual(
-        open.mock.calls.map((call) => call.arguments),
-        [[{ pane, project: { paths } }]],
-      );
+      assert.deepEqual(globalThis.callArgs(open), [[{ pane, project: { paths } }]]);
       assert.equal(host.isVisible(), true);
     } finally {
       launcher.dispose();

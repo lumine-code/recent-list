@@ -96,9 +96,7 @@ describe("recent-list item actions", () => {
     const spy = t.mock.method(list, "performAction", () => true);
     await list.selectList.runAction("recent-list:add-to-project");
 
-    assert.ok(
-      spy.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [item, "add-to-project"])),
-    );
+    globalThis.assertCalledWith(spy, item, "add-to-project");
     assert.equal(list.selectListHost.isVisible(), false);
   });
 
@@ -110,11 +108,7 @@ describe("recent-list item actions", () => {
 
     list.performAction(item, "open-in-this-window");
 
-    assert.ok(
-      lumine.project.setState.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [[__dirname]]),
-      ),
-    );
+    globalThis.assertCalledWith(lumine.project.setState, [__dirname]);
     assert.equal(lumine.application.openWindow.mock.callCount(), 0);
     assert.equal(lumine.window.close.mock.callCount(), 0);
   });
@@ -183,10 +177,7 @@ describe("recent-list item actions", () => {
 
       assert.equal(completed.status, "success");
       assert.deepEqual(completed.value, [false]);
-      assert.deepEqual(
-        lumine.project.setState.mock.calls.map((call) => call.arguments),
-        [[[__dirname]]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.project.setState), [[[__dirname]]]);
       assert.equal(lumine.application.openWindow.mock.callCount(), 0);
       assert.equal(lumine.window.close.mock.callCount(), 0);
       assert.equal(list.selectListHost.isVisible(), false);
@@ -239,10 +230,7 @@ describe("recent-list item actions", () => {
 
     assert.equal(list.performAction({ paths: roots }, "add-to-project"), true);
 
-    assert.deepEqual(
-      lumine.project.addPaths.mock.calls.map((call) => call.arguments),
-      [[roots, { mustExist: true }]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.project.addPaths), [[roots, { mustExist: true }]]);
     assert.equal(lumine.project.addPath.mock.callCount(), 0);
   });
 
@@ -291,19 +279,14 @@ describe("recent-list item actions", () => {
       completeRemoval();
       await removal;
 
-      assert.deepEqual(
-        lumine.history.removeProject.mock.calls.map((call) => call.arguments),
-        [[item.originalPaths]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.history.removeProject), [[item.originalPaths]]);
       assert.equal(model.reload.mock.callCount(), 0);
       assert.equal(model.setItems.mock.callCount(), 1);
       assert.equal(model.selectIndex.mock.callCount(), 0);
       assert.equal(model.getQuery(), "kept");
       assert.equal(model.getSelectedIndex(), 1);
       assert.deepEqual(model.getSelectedItem().originalPaths, next.originalPaths);
-      assert.ok(
-        model.setScrollTop.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [137])),
-      );
+      globalThis.assertCalledWith(model.setScrollTop, 137);
       assert.equal(list.selectListHost.isVisible(), true);
     });
 
@@ -329,7 +312,7 @@ describe("recent-list item actions", () => {
       await removal;
 
       assert.equal(model.getSelectedItemId(), selectedId);
-      assert.ok(model.getSelectedIndex() === 0);
+      assert.equal(model.getSelectedIndex(), 0);
     });
 
     it("finishes the history removal after the package is deactivated", async (t) => {
@@ -342,10 +325,7 @@ describe("recent-list item actions", () => {
       completeRemoval();
       await removal;
 
-      assert.deepEqual(
-        lumine.history.removeProject.mock.calls.map((call) => call.arguments),
-        [[item.originalPaths]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.history.removeProject), [[item.originalPaths]]);
       assert.equal(
         projects.some((project) => project.paths[0] === item.originalPaths[0]),
         false,
