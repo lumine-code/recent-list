@@ -1,7 +1,9 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Recent picker insertion availability", () => {
   let view, editor;
   beforeEach(async () => {
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     const main = (await lumine.packages.activatePackage("recent-list")).mainModule;
     view = main.forWindow(lumine.workspace.getMainWindow());
     editor = await lumine.workspace.open();
@@ -11,10 +13,10 @@ describe("Recent picker insertion availability", () => {
       .projectActions()
       .find((action) => action.command === "recent-list:insert-paths");
     view.openingEditor = null;
-    expect(action.enabled()).toBe(false);
+    assert.equal(action.enabled(), false);
     view.openingEditor = editor;
-    expect(action.enabled()).toBe(true);
+    assert.equal(action.enabled(), true);
     editor.setReadOnly(true);
-    expect(action.enabled()).toBe(false);
+    assert.equal(action.enabled(), false);
   });
 });

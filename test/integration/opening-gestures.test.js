@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -7,9 +9,8 @@ describe("recent-list standard opening gestures", () => {
   const primaryClick = process.platform === "darwin" ? { metaKey: true } : { ctrlKey: true };
   let owner, host, model, items, scratch, alphaPath, betaPath, extraPath, leases, external, open;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+  beforeEach(async (t) => {
+    globalThis.attachToDOM(lumine.workspace.getElement());
     scratch = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), "recent-list-gestures-")),
     );
@@ -28,15 +29,16 @@ describe("recent-list standard opening gestures", () => {
         originalPaths: [betaPath, extraPath],
       },
     ];
-    spyOn(owner, "loadItems").and.returnValue(items);
+    const loadItemsResult = items;
+    t.mock.method(owner, "loadItems", () => loadItemsResult);
     host = owner.ensureSelectList();
     external = {
-      openExternal: jasmine.createSpy("openExternal").and.resolveTo(""),
-      showInFolder: jasmine.createSpy("showInFolder").and.resolveTo(""),
+      openExternal: t.mock.fn(async () => ""),
+      showInFolder: t.mock.fn(async () => ""),
     };
     owner.openExternalService = external;
-    spyOn(lumine.application, "openWindow").and.resolveTo();
-    open = spyOn(lumine.workspace, "open").and.callThrough();
+    t.mock.method(lumine.application, "openWindow", async () => {});
+    open = t.mock.method(lumine.workspace, "open");
     model = host.getModel();
     await host.show();
     await model.selectItem(items[0]);
@@ -94,40 +96,50 @@ describe("recent-list standard opening gestures", () => {
     return result;
   }
 
-  function provideLauncher(open = jasmine.createSpy("choose").and.resolveTo()) {
+  function provideLauncher(t, open = t.mock.fn(async () => {})) {
     const lease = lumine.packages.serviceHub.provide("launcher", "1.0.0", { open });
     leases.add(lease);
     return { open, lease };
   }
 
-  it("keeps Alt-click choosing an opener and Cmd/Ctrl-click opening the clicked project here", async () => {
-    const { open: choose } = provideLauncher();
+  it("keeps Alt-click choosing an opener and Cmd/Ctrl-click opening the clicked project here", async (t) => {
+    const { open: choose } = provideLauncher(t);
     const result = await click(items[1], { altKey: true });
-    expect(result.status).toBe("success");
-    expect(result.command).toBe("recent-list:open");
-    expect(choose).toHaveBeenCalledOnceWith({
-      pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
-      project: { paths: [betaPath, extraPath] },
-    });
-    expect(open).not.toHaveBeenCalled();
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
-    expect(external.openExternal).not.toHaveBeenCalled();
+    assert.equal(result.status, "success");
+    assert.equal(result.command, "recent-list:open");
+    assert.deepEqual(
+      choose.mock.calls.map((call) => call.arguments),
+      [
+        [
+          {
+            pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
+            project: { paths: [betaPath, extraPath] },
+          },
+        ],
+      ],
+    );
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
+    assert.equal(external.openExternal.mock.callCount(), 0);
 
-    const switching = spyOn(lumine.project, "setState").and.resolveTo(true);
+    const switching = t.mock.method(lumine.project, "setState", async () => true);
     await model.selectItem(items[0]);
     const current = await click(items[1], primaryClick);
-    expect(current.command).toBe("recent-list:open-in-this-window");
-    expect(current.status).toBe("success");
-    expect(switching).toHaveBeenCalledOnceWith([betaPath, extraPath]);
-    expect(choose).toHaveBeenCalledTimes(1);
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
-    expect(external.openExternal).not.toHaveBeenCalled();
-    expect(external.showInFolder).not.toHaveBeenCalled();
+    assert.equal(current.command, "recent-list:open-in-this-window");
+    assert.equal(current.status, "success");
+    assert.deepEqual(
+      switching.mock.calls.map((call) => call.arguments),
+      [[[betaPath, extraPath]]],
+    );
+    assert.equal(choose.mock.callCount(), 1);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(external.openExternal.mock.callCount(), 0);
+    assert.equal(external.showInFolder.mock.callCount(), 0);
   });
 
-  it("opens the selected item chooser through Alt-Enter", async () => {
-    const { open: choose } = provideLauncher();
+  it("opens the selected item chooser through Alt-Enter", async (t) => {
+    const { open: choose } = provideLauncher(t);
     await model.selectItem(items[1]);
     const finished = nextAction();
     const event = new KeyboardEvent("keydown", {
@@ -140,86 +152,101 @@ describe("recent-list standard opening gestures", () => {
     Object.defineProperty(event, "target", { value: model.getQueryEditor().getElement() });
     lumine.keymaps.handleKeyboardEvent(event);
     const result = await finished;
-    expect(result.command).toBe("recent-list:open");
-    expect(choose).toHaveBeenCalledOnceWith({
-      pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
-      project: { paths: [betaPath, extraPath] },
-    });
-    expect(open).not.toHaveBeenCalled();
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
+    assert.equal(result.command, "recent-list:open");
+    assert.deepEqual(
+      choose.mock.calls.map((call) => call.arguments),
+      [
+        [
+          {
+            pane: lumine.workspace.getMainWindow().getEditorContainer().getActivePane(),
+            project: { paths: [betaPath, extraPath] },
+          },
+        ],
+      ],
+    );
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
   });
 
   it("Ctrl-Alt-clicks only the external action for the clicked item", async () => {
     const result = await click(items[1], { ctrlKey: true, altKey: true });
-    expect(result.command).toBe("recent-list:open-external");
-    expect(result.status).toBe("success");
-    expect(external.openExternal.calls.allArgs()).toEqual([[betaPath], [extraPath]]);
-    expect(external.showInFolder).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
+    assert.equal(result.command, "recent-list:open-external");
+    assert.equal(result.status, "success");
+    assert.deepEqual(
+      external.openExternal.mock.calls.map((call) => call.arguments),
+      [[betaPath], [extraPath]],
+    );
+    assert.equal(external.showInFolder.mock.callCount(), 0);
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
   });
 
   it("Alt-Shift-clicks only the reveal action for the clicked item", async () => {
     const result = await click(items[1], { altKey: true, shiftKey: true });
-    expect(result.command).toBe("recent-list:show-in-folder");
-    expect(result.status).toBe("success");
-    expect(external.showInFolder.calls.allArgs()).toEqual([[betaPath], [extraPath]]);
-    expect(external.openExternal).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
+    assert.equal(result.command, "recent-list:show-in-folder");
+    assert.equal(result.status, "success");
+    assert.deepEqual(
+      external.showInFolder.mock.calls.map((call) => call.arguments),
+      [[betaPath], [extraPath]],
+    );
+    assert.equal(external.openExternal.mock.callCount(), 0);
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
   });
 
-  it("retains the picker and its native error after chooser failure", async () => {
+  it("retains the picker and its native error after chooser failure", async (t) => {
+    const error = new Error("Chooser failed");
     provideLauncher(
-      jasmine.createSpy("failed chooser").and.rejectWith(new Error("Chooser failed")),
+      t,
+      t.mock.fn(() => Promise.reject(error)),
     );
     const result = await click(items[1], { altKey: true });
-    expect(result.status).toBe("error");
-    expect(model.getStatus()).toEqual({ type: "error", message: "Chooser failed" });
-    expect(host.isVisible()).toBe(true);
-    expect(open).not.toHaveBeenCalled();
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
+    assert.equal(result.status, "error");
+    assert.deepEqual(model.getStatus(), { type: "error", message: "Chooser failed" });
+    assert.equal(host.isVisible(), true);
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
   });
 
-  it("uses the last live provider and retires only the disposed edge", async () => {
-    const first = provideLauncher();
-    const second = provideLauncher();
+  it("uses the last live provider and retires only the disposed edge", async (t) => {
+    const first = provideLauncher(t);
+    const second = provideLauncher(t);
     await click(items[1], { altKey: true });
-    expect(first.open).not.toHaveBeenCalled();
-    expect(second.open).toHaveBeenCalledTimes(1);
+    assert.equal(first.open.mock.callCount(), 0);
+    assert.equal(second.open.mock.callCount(), 1);
 
     first.lease.dispose();
-    const third = provideLauncher();
+    const third = provideLauncher(t);
     await click(items[1], { altKey: true });
-    expect(third.open).toHaveBeenCalledTimes(1);
-    expect(second.open).toHaveBeenCalledTimes(1);
+    assert.equal(third.open.mock.callCount(), 1);
+    assert.equal(second.open.mock.callCount(), 1);
 
     third.lease.dispose();
     await click(items[1], { altKey: true });
-    expect(first.open).not.toHaveBeenCalled();
-    expect(second.open).toHaveBeenCalledTimes(2);
-    expect(third.open).toHaveBeenCalledTimes(1);
+    assert.equal(first.open.mock.callCount(), 0);
+    assert.equal(second.open.mock.callCount(), 2);
+    assert.equal(third.open.mock.callCount(), 1);
 
     second.lease.dispose();
     const retired = await click(items[1], { altKey: true });
-    expect(retired.status).toBe("error");
-    expect(first.open).not.toHaveBeenCalled();
+    assert.equal(retired.status, "error");
+    assert.equal(first.open.mock.callCount(), 0);
   });
 
   it("keeps the picker open when Launcher is unavailable", async () => {
     const result = await click(items[1], { altKey: true });
-    expect(result.status).toBe("error");
-    expect(model.getStatus()).toEqual({
+    assert.equal(result.status, "error");
+    assert.deepEqual(model.getStatus(), {
       type: "error",
       message: "The Launcher package is not available.",
     });
-    expect(host.isVisible()).toBe(true);
-    expect(lumine.packages.isPackageActive("launcher")).toBe(false);
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
+    assert.equal(host.isVisible(), true);
+    assert.equal(lumine.packages.isPackageActive("launcher"), false);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
   });
 
-  it("removes modifier listeners when a filtered row is retired", async () => {
-    const { open: choose } = provideLauncher();
+  it("removes modifier listeners when a filtered row is retired", async (t) => {
+    const { open: choose } = provideLauncher(t);
     const retired = targetRow(items[1]);
     await model.setQuery("Alpha");
     const event = new MouseEvent("click", {
@@ -230,13 +257,13 @@ describe("recent-list standard opening gestures", () => {
     });
     retired.querySelector(".primary-line").dispatchEvent(event);
     await flushMicrotasks();
-    expect(event.defaultPrevented).toBe(false);
-    expect(choose).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
-    expect(external.openExternal).not.toHaveBeenCalled();
+    assert.equal(event.defaultPrevented, false);
+    assert.equal(choose.mock.callCount(), 0);
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(external.openExternal.mock.callCount(), 0);
   });
 
-  it("resolves opening keys and preserves a cancelled current-window request", async () => {
+  it("resolves opening keys and preserves a cancelled current-window request", async (t) => {
     const input = model.getQueryEditor().getElement();
     for (const [keystrokes, command] of [
       ["alt-enter", "recent-list:open"],
@@ -247,11 +274,12 @@ describe("recent-list standard opening gestures", () => {
       ["ctrl-alt-enter", "recent-list:open-external"],
       ["alt-shift-enter", "recent-list:show-in-folder"],
     ])
-      expect(lumine.keymaps.findKeyBindings({ target: input, keystrokes })[0]?.command).toBe(
+      assert.equal(
+        lumine.keymaps.findKeyBindings({ target: input, keystrokes })[0]?.command,
         command,
       );
 
-    const switching = spyOn(lumine.project, "setState").and.resolveTo(false);
+    const switching = t.mock.method(lumine.project, "setState", async () => false);
     await model.selectItem(items[1]);
     const finished = nextAction();
     const event = new KeyboardEvent("keydown", {
@@ -265,24 +293,28 @@ describe("recent-list standard opening gestures", () => {
     Object.defineProperty(event, "target", { value: input });
     lumine.keymaps.handleKeyboardEvent(event);
     const result = await finished;
-    expect(result.command).toBe("recent-list:open-in-this-window");
-    expect(result.status).toBe("success");
-    expect(result.value).toEqual([false]);
-    expect(switching).toHaveBeenCalledOnceWith([betaPath, extraPath]);
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
+    assert.equal(result.command, "recent-list:open-in-this-window");
+    assert.equal(result.status, "success");
+    assert.deepEqual(result.value, [false]);
+    assert.deepEqual(
+      switching.mock.calls.map((call) => call.arguments),
+      [[[betaPath, extraPath]]],
+    );
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
+    assert.equal(open.mock.callCount(), 0);
   });
 
   it("reports a failed system action in the native picker", async () => {
-    external.showInFolder.and.rejectWith(new Error("System action failed"));
+    const mockFailure = new Error("System action failed");
+    external.showInFolder.mock.mockImplementation(() => Promise.reject(mockFailure));
     const result = await click(items[1], { altKey: true, shiftKey: true });
-    expect(result.status).toBe("error");
-    expect(model.getStatus()).toEqual({ type: "error", message: "System action failed" });
-    expect(host.isVisible()).toBe(true);
+    assert.equal(result.status, "error");
+    assert.deepEqual(model.getStatus(), { type: "error", message: "System action failed" });
+    assert.equal(host.isVisible(), true);
   });
 
-  it("uses Ctrl-Shift-click only to select the clicked row", async () => {
-    const actions = jasmine.createSpy("finished action");
+  it("uses Ctrl-Shift-click only to select the clicked row", async (t) => {
+    const actions = t.mock.fn();
     const lease = model.onDidFinishAction(actions);
     const event = new MouseEvent("click", {
       bubbles: true,
@@ -294,31 +326,34 @@ describe("recent-list standard opening gestures", () => {
     targetRow(items[1]).querySelector(".primary-line").dispatchEvent(event);
     await flushMicrotasks();
     lease.dispose();
-    expect(model.getItemId(model.getSelectedItem())).toBe(model.getItemId(items[1]));
-    expect(event.defaultPrevented).toBe(true);
-    expect(actions).not.toHaveBeenCalled();
-    expect(host.isVisible()).toBe(true);
-    expect(lumine.application.openWindow).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
-    expect(external.openExternal).not.toHaveBeenCalled();
-    expect(external.showInFolder).not.toHaveBeenCalled();
+    assert.equal(model.getItemId(model.getSelectedItem()), model.getItemId(items[1]));
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(actions.mock.callCount(), 0);
+    assert.equal(host.isVisible(), true);
+    assert.equal(lumine.application.openWindow.mock.callCount(), 0);
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(external.openExternal.mock.callCount(), 0);
+    assert.equal(external.showInFolder.mock.callCount(), 0);
   });
 
   it("restores Add to Project without Open Pending or the obsolete reveal alias", async () => {
     const input = model.getQueryEditor().getElement();
-    expect(
+    assert.equal(
       lumine.commands
         .findCommands({ target: input })
         .some(({ name }) => name === "recent-list:open-pending"),
-    ).toBe(false);
-    expect(
+      false,
+    );
+    assert.equal(
       lumine.keymaps.findKeyBindings({ target: input, keystrokes: "shift-enter" })[0]?.command,
-    ).toBe("recent-list:add-to-project");
-    expect(
+      "recent-list:add-to-project",
+    );
+    assert.equal(
       lumine.keymaps
         .findKeyBindings({ target: input, keystrokes: "ctrl-shift-enter" })
         .some((binding) => binding.command.startsWith("recent-list:")),
-    ).toBe(false);
+      false,
+    );
 
     const previousPaths = lumine.project.getPaths();
     await model.selectItem(items[0]);
@@ -332,12 +367,12 @@ describe("recent-list standard opening gestures", () => {
       });
       targetRow(items[1]).querySelector(".primary-line").dispatchEvent(event);
       const result = await finished;
-      expect(result.status).toBe("success");
-      expect(result.command).toBe("recent-list:add-to-project");
+      assert.equal(result.status, "success");
+      assert.equal(result.command, "recent-list:add-to-project");
       for (const directory of [betaPath, extraPath])
-        expect(lumine.project.getPaths()).toContain(directory);
-      expect(host.isVisible()).toBe(false);
-      expect(lumine.application.openWindow).not.toHaveBeenCalled();
+        assert.ok(lumine.project.getPaths().includes(directory));
+      assert.equal(host.isVisible(), false);
+      assert.equal(lumine.application.openWindow.mock.callCount(), 0);
     } finally {
       lumine.project.setPaths(previousPaths);
       await lumine.fileWatchClient.settlePendingTeardown();

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 const { Icon } = require("lumine");
 
@@ -33,33 +35,33 @@ describe("recent-list", () => {
 
   describe("activation", () => {
     it("keeps the select-list DOM out of activation", () => {
-      expect(view.selectListHost).toBeNull();
-      expect(view.selectList).toBeNull();
+      assert.equal(view.selectListHost, null);
+      assert.equal(view.selectList, null);
     });
 
-    it("defers the select list until its synchronous toggle command is used", async () => {
+    it("defers the select list until its synchronous toggle command is used", async (t) => {
       const workspaceElement = lumine.views.getView(lumine.workspace);
-      const host = { toggle: jasmine.createSpy("toggle") };
-      const ensureSelectList = spyOn(view, "ensureSelectList").and.returnValue(host);
+      const host = { toggle: t.mock.fn() };
+      const ensureSelectList = t.mock.method(view, "ensureSelectList", () => host);
 
       await lumine.commands.dispatch(workspaceElement, "recent-list:toggle");
 
-      expect(ensureSelectList).toHaveBeenCalled();
-      expect(host.toggle).toHaveBeenCalled();
-      expect(view.selectListHost).toBeNull();
+      assert.ok(ensureSelectList.mock.callCount() > 0);
+      assert.ok(host.toggle.mock.callCount() > 0);
+      assert.equal(view.selectListHost, null);
     });
   });
 
-  it("keeps a newer service edge when an older edge for the same provider is disposed", () => {
-    const service = jasmine.createSpyObj("OpenExternal", ["openExternal", "showInFolder"]);
+  it("keeps a newer service edge when an older edge for the same provider is disposed", (t) => {
+    const service = { openExternal: t.mock.fn(), showInFolder: t.mock.fn() };
     const first = main.consumeOpenExternal(service);
     const second = main.consumeOpenExternal(service);
 
     first.dispose();
 
-    expect(view.openExternalService).toBe(service);
+    assert.equal(view.openExternalService, service);
     second.dispose();
-    expect(view.openExternalService).toBeNull();
+    assert.equal(view.openExternalService, null);
   });
 
   describe("renderItem", () => {
@@ -71,11 +73,11 @@ describe("recent-list", () => {
       });
 
       const lines = row.querySelectorAll(".primary-line");
-      expect(lines.length).toBe(3);
-      expect(lines[0].textContent).toBe("one" + path.sep);
+      assert.equal(lines.length, 3);
+      assert.equal(lines[0].textContent, "one" + path.sep);
       // Only the lines after the first carry the continuation class.
-      expect(lines[0].classList.contains("icon-line")).toBe(false);
-      expect(lines[1].classList.contains("icon-line")).toBe(true);
+      assert.equal(lines[0].classList.contains("icon-line"), false);
+      assert.equal(lines[1].classList.contains("icon-line"), true);
     });
 
     it("routes project paths through the shared icon registry", () => {
@@ -85,7 +87,7 @@ describe("recent-list", () => {
         matchIndices: [],
       });
       const line = row.querySelector(".primary-line");
-      expect(line.classList.contains("icon-file-directory")).toBe(true);
+      assert.equal(line.classList.contains("icon-file-directory"), true);
 
       iconRegistration = lumine.icons.addProvider(
         {
@@ -98,7 +100,7 @@ describe("recent-list", () => {
         },
         { priority: 100 },
       );
-      expect(line.classList.contains("icon-flame")).toBe(true);
+      assert.equal(line.classList.contains("icon-flame"), true);
     });
 
     it("highlights only the best-matching line, using the package's own indices", () => {
@@ -109,11 +111,11 @@ describe("recent-list", () => {
       });
 
       const lines = row.querySelectorAll(".primary-line");
-      expect(lines[0].querySelectorAll(".character-match").length).toBe(0);
+      assert.ok(lines[0].querySelectorAll(".character-match").length === 0);
 
       const matched = lines[1].querySelectorAll(".character-match");
-      expect(matched.length).toBe(1);
-      expect(matched[0].textContent).toBe("two");
+      assert.equal(matched.length, 1);
+      assert.equal(matched[0].textContent, "two");
     });
 
     it("renders plain text when there is nothing matched", () => {
@@ -123,61 +125,69 @@ describe("recent-list", () => {
         matchIndices: [],
       });
 
-      expect(row.querySelectorAll(".character-match").length).toBe(0);
-      expect(row.querySelector(".primary-line").textContent).toBe("one" + path.sep);
+      assert.ok(row.querySelectorAll(".character-match").length === 0);
+      assert.equal(row.querySelector(".primary-line").textContent, "one" + path.sep);
     });
   });
 
   describe("filter", () => {
-    it("flattens the paths from a history snapshot only once across query changes", () => {
-      const history = spyOn(lumine.history, "getProjects").and.returnValue([
-        { paths: ["alpha", "beta"] },
-      ]);
+    it("flattens the paths from a history snapshot only once across query changes", (t) => {
+      const getProjectsResult = [{ paths: ["alpha", "beta"] }];
+      const history = t.mock.method(lumine.history, "getProjects", () => getProjectsResult);
       const rows = view.loadItems();
-      const flatten = spyOn(rows, "flatMap").and.callThrough();
+      // Node's method tracker accepts objects but rejects arrays. Keep each
+      // array's own instrumentation non-enumerable like the inherited method.
+      const flatten = t.mock.fn(Array.prototype.flatMap);
+      Object.defineProperty(rows, "flatMap", { value: flatten });
       const queryRows = rows.slice();
-      const flattenQuery = spyOn(queryRows, "flatMap").and.callThrough();
+      const flattenQuery = t.mock.fn(Array.prototype.flatMap);
+      Object.defineProperty(queryRows, "flatMap", { value: flattenQuery });
 
-      expect(view.filter(queryRows, "al")).toEqual(rows);
-      expect(view.filter(queryRows, "beta")).toEqual(rows);
-      expect(flatten).toHaveBeenCalledTimes(1);
-      expect(flattenQuery).not.toHaveBeenCalled();
+      assert.deepEqual(view.filter(queryRows, "al"), rows);
+      assert.deepEqual(view.filter(queryRows, "beta"), rows);
+      assert.equal(flatten.mock.callCount(), 1);
+      assert.equal(flattenQuery.mock.callCount(), 0);
 
-      history.and.returnValue([{ paths: ["gamma"] }]);
+      const mockResult = [{ paths: ["gamma"] }];
+      history.mock.mockImplementation(() => mockResult);
       const changed = view.loadItems();
-      expect(view.filter(changed.slice(), "beta")).toEqual([]);
-      expect(view.filter(changed.slice(), "gamma")).toEqual(changed);
+      assert.deepEqual(view.filter(changed.slice(), "beta"), []);
+      assert.deepEqual(view.filter(changed.slice(), "gamma"), changed);
     });
 
-    it("calculates highlight graphemes only for the best path in a project", () => {
-      spyOn(lumine.tools.fuzzyMatcher, "setCandidates").and.returnValue({
+    it("calculates highlight graphemes only for the best path in a project", (t) => {
+      const setCandidatesResult = {
         match: () => [
           { id: 0, score: 1, matchIndexes: [0] },
           { id: 1, score: 2, matchIndexes: [0] },
           { id: 2, score: 3, matchIndexes: [0] },
         ],
-      });
-      const segment = spyOn(Intl.Segmenter.prototype, "segment").and.callThrough();
+      };
+      t.mock.method(lumine.tools.fuzzyMatcher, "setCandidates", () => setCandidatesResult);
+      const segment = t.mock.method(Intl.Segmenter.prototype, "segment");
       const item = { paths: ["first", "second", "👩‍💻third"] };
 
-      expect(view.filter([item], "query")).toEqual([item]);
-      expect(segment).toHaveBeenCalledOnceWith("👩‍💻third");
-      expect(item.ibest).toBe(2);
-      expect(item.matchIndices).toEqual([0, 1, 2, 3, 4]);
+      assert.deepEqual(view.filter([item], "query"), [item]);
+      assert.deepEqual(
+        segment.mock.calls.map((call) => call.arguments),
+        [["👩‍💻third"]],
+      );
+      assert.equal(item.ibest, 2);
+      assert.deepEqual(item.matchIndices, [0, 1, 2, 3, 4]);
     });
 
-    it("reuses prepared paths and refreshes them after an in-place history change", () => {
+    it("reuses prepared paths and refreshes them after an in-place history change", (t) => {
       const item = { paths: ["alpha/", "beta/"] };
-      const prepare = spyOn(lumine.tools.fuzzyMatcher, "setCandidates").and.callThrough();
-      expect(view.filter([item], "al")).toEqual([item]);
+      const prepare = t.mock.method(lumine.tools.fuzzyMatcher, "setCandidates");
+      assert.deepEqual(view.filter([item], "al"), [item]);
       const matcher = view.pathMatcherCache.matcher;
-      expect(view.filter([item], "alpha")).toEqual([item]);
-      expect(prepare.calls.count()).toBe(1);
+      assert.deepEqual(view.filter([item], "alpha"), [item]);
+      assert.equal(prepare.mock.callCount(), 1);
       item.paths[0] = "gamma/";
-      expect(view.filter([item], "alpha")).toEqual([]);
-      expect(view.filter([item], "gamma")).toEqual([item]);
-      expect(prepare.calls.count()).toBe(1);
-      expect(view.pathMatcherCache.matcher).toBe(matcher);
+      assert.deepEqual(view.filter([item], "alpha"), []);
+      assert.deepEqual(view.filter([item], "gamma"), [item]);
+      assert.equal(prepare.mock.callCount(), 1);
+      assert.equal(view.pathMatcherCache.matcher, matcher);
     });
 
     const cases = [
@@ -209,80 +219,81 @@ describe("recent-list", () => {
         const item = { paths: [text + path.sep] };
         const matches = view.filter([item], query);
 
-        expect(matches).toEqual([item]);
+        assert.deepEqual(matches, [item]);
         const row = renderRow(matches[0]);
         const line = row.querySelector(".primary-line");
         const spans = Array.from(line.querySelectorAll(".character-match"));
-        expect(line.textContent).toBe(text + path.sep);
-        expect(spans.map((span) => span.textContent).join("")).toBe(highlighted);
-        expect(new Set(item.matchIndices).size).toBe(item.matchIndices.length);
+        assert.equal(line.textContent, text + path.sep);
+        assert.equal(spans.map((span) => span.textContent).join(""), highlighted);
+        assert.equal(new Set(item.matchIndices).size, item.matchIndices.length);
       });
     }
 
     it("highlights only the best path selected by the real matcher", () => {
       const item = { paths: ["other" + path.sep, "café" + path.sep] };
 
-      expect(view.filter([item], "cafe")).toEqual([item]);
+      assert.deepEqual(view.filter([item], "cafe"), [item]);
       const row = renderRow(item);
       const lines = row.querySelectorAll(".primary-line");
-      expect(item.ibest).toBe(1);
-      expect(lines[0].querySelectorAll(".character-match").length).toBe(0);
-      expect(lines[1].querySelector(".character-match").textContent).toBe("café");
+      assert.equal(item.ibest, 1);
+      assert.ok(lines[0].querySelectorAll(".character-match").length === 0);
+      assert.equal(lines[1].querySelector(".character-match").textContent, "café");
     });
 
-    it("clears old highlights when the picker query is cleared", async () => {
-      jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
-      spyOn(lumine.history, "getProjects").and.returnValue([{ paths: ["😀alpha" + path.sep] }]);
+    it("clears old highlights when the picker query is cleared", async (t) => {
+      globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
+      const getProjectsResult2 = [{ paths: ["😀alpha" + path.sep] }];
+      t.mock.method(lumine.history, "getProjects", () => getProjectsResult2);
       view.ensureSelectList();
       await view.selectListHost.show();
       const model = view.selectList;
       const item = model.getSelectedItem();
       await model.setQuery("alpha");
-      expect(model.getElement().querySelector(".character-match").textContent).toBe("alpha");
+      assert.equal(model.getElement().querySelector(".character-match").textContent, "alpha");
 
       await model.setQuery("");
 
-      expect(item.ibest).toBe(-1);
-      expect(item.matchIndices).toBeNull();
-      expect(model.getElement().querySelectorAll(".character-match").length).toBe(0);
-      expect(model.getElement().querySelector(".primary-line").textContent).toBe(item.paths[0]);
+      assert.equal(item.ibest, -1);
+      assert.equal(item.matchIndices, null);
+      assert.ok(model.getElement().querySelectorAll(".character-match").length === 0);
+      assert.equal(model.getElement().querySelector(".primary-line").textContent, item.paths[0]);
     });
 
     it("prefers the more recent entry when path scores and depths tie", () => {
       const recent = { paths: [`one${path.sep}target${path.sep}`] };
       const older = { paths: [`two${path.sep}target${path.sep}`] };
 
-      expect(view.filter([recent, older], "target")).toEqual([recent, older]);
-      expect(recent.score).toBeGreaterThan(older.score);
+      assert.deepEqual(view.filter([recent, older], "target"), [recent, older]);
+      assert.ok(recent.score > older.score);
     });
 
     it("prefers a shallower path when matching scores tie, even if it is older", () => {
       const recent = { paths: [`a${path.sep}b${path.sep}target${path.sep}`] };
       const older = { paths: [`one${path.sep}target${path.sep}`] };
 
-      expect(view.filter([recent, older], "target")).toEqual([older, recent]);
-      expect(older.score).toBeGreaterThan(recent.score);
+      assert.deepEqual(view.filter([recent, older], "target"), [older, recent]);
+      assert.ok(older.score > recent.score);
     });
   });
 
   describe("service lifecycle", () => {
-    it("keeps an old provided facade from opening UI in a new generation", async () => {
+    it("keeps an old provided facade from opening UI in a new generation", async (t) => {
       const facade = main.provideRecentList();
       const previousView = view;
       await lumine.packages.deactivatePackage("recent-list");
       main = (await lumine.packages.activatePackage("recent-list")).mainModule;
       view = main.recentList;
-      const host = { toggle: jasmine.createSpy("toggle") };
-      const ensureSelectList = spyOn(view, "ensureSelectList").and.returnValue(host);
+      const host = { toggle: t.mock.fn() };
+      const ensureSelectList = t.mock.method(view, "ensureSelectList", () => host);
 
       facade.toggle();
 
-      expect(ensureSelectList).not.toHaveBeenCalled();
-      expect(previousView.selectListHost).toBeNull();
-      expect(view.selectListHost).toBeNull();
+      assert.equal(ensureSelectList.mock.callCount(), 0);
+      assert.equal(previousView.selectListHost, null);
+      assert.equal(view.selectListHost, null);
       main.provideRecentList().toggle();
-      expect(ensureSelectList).toHaveBeenCalled();
-      expect(host.toggle).toHaveBeenCalled();
+      assert.ok(ensureSelectList.mock.callCount() > 0);
+      assert.ok(host.toggle.mock.callCount() > 0);
     });
 
     it("disposes only the external provider edge that is still current", () => {
@@ -293,9 +304,9 @@ describe("recent-list", () => {
 
       firstEdge.dispose();
 
-      expect(view.openExternalService).toBe(second);
+      assert.equal(view.openExternalService, second);
       secondEdge.dispose();
-      expect(view.openExternalService).toBeNull();
+      assert.equal(view.openExternalService, null);
     });
 
     it("keeps late edge disposal from clearing the same provider in a new generation", async () => {
@@ -309,11 +320,11 @@ describe("recent-list", () => {
 
       previousEdge.dispose();
 
-      expect(previousView.openExternalService).toBeNull();
-      expect(view.openExternalService).toBe(provider);
-      expect(view.selectListHost).toBeNull();
+      assert.equal(previousView.openExternalService, null);
+      assert.equal(view.openExternalService, provider);
+      assert.equal(view.selectListHost, null);
       currentEdge.dispose();
-      expect(view.openExternalService).toBeNull();
+      assert.equal(view.openExternalService, null);
     });
   });
 });

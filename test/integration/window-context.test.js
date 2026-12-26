@@ -1,9 +1,10 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 
 describe("window-local recent-list dialogs", () => {
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("recent-list");
   });
   afterEach(async () => {
@@ -22,19 +23,19 @@ describe("window-local recent-list dialogs", () => {
     const main = lumine.packages.getActivePackage("recent-list").mainModule;
     const localHost = main.forWindow(mainWindow).ensureSelectList();
     const remoteHost = main.forWindow(extra).ensureSelectList();
-    expect(localHost.isVisible()).toBe(true);
-    expect(remoteHost.isVisible()).toBe(true);
-    expect(remoteHost.getModel().getElement().ownerDocument).toBe(extra.getDocument());
+    assert.equal(localHost.isVisible(), true);
+    assert.equal(remoteHost.isVisible(), true);
+    assert.equal(remoteHost.getModel().getElement().ownerDocument, extra.getDocument());
     await localHost.getModel().setQuery("first");
     await remoteHost.getModel().setQuery("second");
-    expect(localHost.getModel().getQuery()).toBe("first");
-    expect(remoteHost.getModel().getQuery()).toBe("second");
+    assert.equal(localHost.getModel().getQuery(), "first");
+    assert.equal(remoteHost.getModel().getQuery(), "second");
     await workspace.attachWindow(extra);
-    expect(main.windows.has(extra)).toBe(false);
-    expect(localHost.getModel().getQuery()).toBe("first");
+    assert.equal(main.windows.has(extra), false);
+    assert.equal(localHost.getModel().getQuery(), "first");
   });
 
-  it("prevents path insertion into an editor moved out of the dialog's window", async () => {
+  it("prevents path insertion into an editor moved out of the dialog's window", async (t) => {
     const workspace = lumine.workspace;
     const mainWindow = workspace.getMainWindow();
     const main = lumine.packages.getActivePackage("recent-list").mainModule;
@@ -46,27 +47,29 @@ describe("window-local recent-list dialogs", () => {
     const action = view
       .projectActions()
       .find(({ command }) => command === "recent-list:insert-paths");
-    expect(action.enabled()).toBeTrue();
+    assert.equal(action.enabled(), true);
 
     const destination = extra.getEditorContainer().getActivePane();
     originalPane.moveItemToPane(editor, destination, 0);
-    expect(workspace.paneForItem(editor)).toBe(destination);
-    const readPaths = spyOn(view, "prepareData").and.callThrough();
+    assert.equal(workspace.paneForItem(editor), destination);
+    const readPaths = t.mock.method(view, "prepareData");
 
-    expect(action.enabled()).toBeFalse();
-    expect(view.performAction({ paths: [__dirname] }, "insert-paths")).toBeFalse();
-    expect(readPaths).not.toHaveBeenCalled();
-    expect(editor.getText()).toBe("");
+    assert.equal(action.enabled(), false);
+    assert.equal(view.performAction({ paths: [__dirname] }, "insert-paths"), false);
+    assert.equal(readPaths.mock.callCount(), 0);
+    assert.equal(editor.getText(), "");
   });
 
-  it("requests Launcher with every project folder and the auxiliary window's active pane", async () => {
+  it("requests Launcher with every project folder and the auxiliary window's active pane", async (t) => {
     const workspace = lumine.workspace;
     const paths = [path.dirname(__dirname), __dirname];
-    spyOn(lumine.history, "getProjects").and.returnValue([{ paths }]);
-    const open = jasmine.createSpy("open").and.resolveTo(undefined);
+    const getProjectsResult = [{ paths }];
+    t.mock.method(lumine.history, "getProjects", () => getProjectsResult);
+    const mockResult = undefined;
+    const open = t.mock.fn(async () => mockResult);
     const launcher = lumine.packages.serviceHub.provide("launcher", "1.0.0", {
       open,
-      create: jasmine.createSpy("create"),
+      create: t.mock.fn(),
     });
     try {
       const extra = await workspace.openEditorWindow({ show: false });
@@ -76,13 +79,17 @@ describe("window-local recent-list dialogs", () => {
       await lumine.commands.dispatch(editor.getElement(), "recent-list:toggle");
       const main = lumine.packages.getActivePackage("recent-list").mainModule;
       const host = main.forWindow(extra).ensureSelectList();
-      spyOn(workspace, "getFocusedWindow").and.returnValue(workspace.getMainWindow());
+      const getFocusedWindowResult = workspace.getMainWindow();
+      t.mock.method(workspace, "getFocusedWindow", () => getFocusedWindowResult);
 
       const result = await host.getModel().runAction("recent-list:open");
 
-      expect(result.status).toBe("success");
-      expect(open).toHaveBeenCalledOnceWith({ pane, project: { paths } });
-      expect(host.isVisible()).toBeTrue();
+      assert.equal(result.status, "success");
+      assert.deepEqual(
+        open.mock.calls.map((call) => call.arguments),
+        [[{ pane, project: { paths } }]],
+      );
+      assert.equal(host.isVisible(), true);
     } finally {
       launcher.dispose();
     }
